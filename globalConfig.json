@@ -252,6 +252,20 @@
                                 }
                             ],
                             "required": false
+                        },
+                        {
+                            "type": "checkbox",
+                            "label": "Exclude read-only events",
+                            "field": "exclude_read_events",
+                            "defaultValue": false,
+                            "help": "Skip *_viewed, *_listed and *_accessed activities (including this add-on's own compliance_api_accessed). The console's audit log export contains none of these."
+                        },
+                        {
+                            "type": "text",
+                            "label": "Exclude activity types",
+                            "field": "exclude_activity_types",
+                            "required": false,
+                            "help": "Optional comma-separated activity types to drop, e.g. claude_file_viewed,claude_chat_viewed."
                         }
                     ]
                 },
@@ -815,7 +829,7 @@
     "meta": {
         "name": "TA-anthropic_claude_enterprise",
         "restRoot": "TA-anthropic_claude_enterprise",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "displayName": "Anthropic Claude Enterprise Add-on for Splunk",
         "schemaVersion": "0.0.10",
         "navColor": "#CC785C",

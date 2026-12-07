@@ -1,8 +1,8 @@
 import import_declare_test  # noqa: F401
-from ta_anthropic_claude_enterprise.inputs.analytics_reports import (
+from ta_anthropic_claude_enterprise.inputs.compliance_content import (
     stream_events as _stream_events,
 )
-from ta_anthropic_claude_enterprise.inputs.analytics_reports import (
+from ta_anthropic_claude_enterprise.inputs.compliance_content import (
     validate_input as _validate_input,
 )
 

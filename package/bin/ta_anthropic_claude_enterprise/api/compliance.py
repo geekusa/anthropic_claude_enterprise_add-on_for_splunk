@@ -20,10 +20,15 @@ class ComplianceAPI:
         before_id: str | None = None,
         created_at_gte: str | None = None,
         created_at_lt: str | None = None,
-        order: str = "asc",
+        activity_types: list[str] | None = None,
+        exclude_activity_types: list[str] | None = None,
         max_items: int | None = None,
     ) -> Iterator[dict[str, Any]]:
-        params: dict[str, Any] = {"limit": 100, "order": order}
+        params: dict[str, Any] = {"limit": 100}
+        if activity_types:
+            params["activity_types[]"] = activity_types
+        if exclude_activity_types:
+            params["exclude_activity_types[]"] = exclude_activity_types
         if after_id:
             params["after_id"] = after_id
         if before_id:

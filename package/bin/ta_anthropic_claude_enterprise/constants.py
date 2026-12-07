@@ -31,8 +31,19 @@ AUTH_EVENT_TYPES = frozenset(
         "user_signed_out",
         "user_signed_in_magic_link",
         "user_signed_in_phone_code",
-        "claude_chat_created",
-        "conversation_created",
+        # Compliance API activity feed names
+        "sso_login_initiated",
+        "sso_login_succeeded",
+        "sso_login_failed",
+        "social_login_succeeded",
+        "magic_link_login_initiated",
+        "magic_link_login_succeeded",
+        "magic_link_login_failed",
+        "phone_code_sent",
+        "phone_code_verified",
+        "user_logged_out",
+        "step_up_authentication_succeeded",
+        "step_up_authentication_failed",
     }
 )
 
@@ -64,4 +75,65 @@ CHANGE_EVENT_TYPES = frozenset(
         "conversation_renamed",
         "conversation_deleted",
     }
+)
+
+
+# Compliance API activity feed type -> event name used by the console's
+# "Export audit logs" CSV. Only pairs seen in real data or identical by name
+# are listed; unmapped types simply get no ``export_event`` field.
+AUDIT_EXPORT_EVENT_MAP = {
+    "claude_chat_created": "conversation_created",
+    "claude_chat_updated": "conversation_renamed",
+    "claude_chat_deleted": "conversation_deleted",
+    "claude_file_uploaded": "file_uploaded",
+    "claude_project_created": "project_created",
+    "claude_project_document_uploaded": "project_document_created",
+    "claude_project_file_uploaded": "project_document_created",
+    "claude_skill_created": "skill_created",
+    "claude_skill_deleted": "skill_deleted",
+    "claude_skill_version_created": "skill_updated",
+    "claude_skill_served_version_updated": "plugin_head_version_set",
+    "rbac_role_assigned": "org_role_assigned",
+    "rbac_role_unassigned": "org_role_unassigned",
+    "sso_login_succeeded": "user_signed_in_sso",
+    # An SSO org's "magic link requested" export row is sso_login_initiated here.
+    "sso_login_initiated": "user_requested_magic_link",
+    "user_logged_out": "user_signed_out",
+}
+
+# The feed also records read-only access (viewed/listed/accessed), including
+# the add-on's own polling (compliance_api_accessed). The audit-log export
+# contains none of these.
+READ_EVENT_SUFFIXES = ("_viewed", "_listed", "_accessed")
+
+# Looks like a read but is audit-relevant: opening a shared chat snapshot is
+# what the export records as role_assignment_granted, so never treat it as noise.
+READ_EVENT_EXCEPTIONS = frozenset({"claude_chat_snapshot_viewed"})
+
+# Envelope keys present on every Compliance API activity; everything else is
+# type-specific detail and is grouped into ``event_info`` (the export's
+# ``event_info`` column equivalent).
+ACTIVITY_ENVELOPE_KEYS = frozenset(
+    {
+        "id",
+        "type",
+        "actor",
+        "created_at",
+        "organization_id",
+        "organization_uuid",
+        "event_info",
+        "entity_info",
+    }
+)
+
+# (feed field, export entity type) in priority order; the first one present
+# becomes ``entity_info`` (the export's ``entity_info`` column equivalent).
+ENTITY_ID_FIELDS = (
+    ("claude_project_document_id", "chat_project_document"),
+    ("claude_file_id", "file"),
+    ("file_id", "file"),
+    ("claude_chat_id", "chat_conversation"),
+    ("claude_artifact_id", "artifact"),
+    ("skill_id", "skill"),
+    ("claude_project_id", "chat_project"),
 )

@@ -5,9 +5,22 @@ from __future__ import annotations
 from typing import Any
 
 from ta_anthropic_claude_enterprise.constants import (
+    ACTIVITY_ENVELOPE_KEYS,
+    ENTITY_ID_FIELDS,
+    AUDIT_EXPORT_EVENT_MAP,
     AUTH_EVENT_TYPES,
     CHANGE_EVENT_TYPES,
+    READ_EVENT_EXCEPTIONS,
+    READ_EVENT_SUFFIXES,
 )
+
+
+def is_read_event(event_type: str | None) -> bool:
+    return (
+        bool(event_type)
+        and event_type not in READ_EVENT_EXCEPTIONS
+        and str(event_type).endswith(READ_EVENT_SUFFIXES)
+    )
 
 
 def normalize_activity(activity: dict[str, Any]) -> dict[str, Any]:
@@ -17,7 +30,11 @@ def normalize_activity(activity: dict[str, Any]) -> dict[str, Any]:
         actor = {}
     event_type = activity.get("type") or activity.get("event")
     actor_email = _extract_email(actor)
-    normalized = {
+    # Start from the complete raw record so type-specific fields (file/chat/
+    # project IDs, invitee_email, updated_fields, previous_* values, ...) are
+    # never dropped; the derived/flattened fields below are layered on top.
+    normalized = dict(activity)
+    normalized.update({
         "activity_id": activity.get("id"),
         "created_at": activity.get("created_at"),
         "event_type": event_type,
@@ -29,21 +46,49 @@ def normalize_activity(activity: dict[str, Any]) -> dict[str, Any]:
         "actor_email": actor_email,
         "actor_ip_address": actor.get("ip_address"),
         "actor_user_agent": actor.get("user_agent"),
-        "claude_chat_id": activity.get("claude_chat_id"),
-        "claude_project_id": activity.get("claude_project_id"),
-        "file_id": activity.get("file_id"),
+        "file_id": activity.get("file_id") or activity.get("claude_file_id"),
         "is_authentication_event": event_type in AUTH_EVENT_TYPES,
         "is_change_event": event_type in CHANGE_EVENT_TYPES,
+        "is_read_event": is_read_event(event_type),
+        "export_event": AUDIT_EXPORT_EVENT_MAP.get(event_type),
         "vendor": "anthropic",
         "product": "claude_enterprise",
         "source_type_category": "compliance_activity",
-    }
-    if actor.get("type") == "api_actor" and actor.get("api_key_id"):
-        normalized["actor_api_key_id"] = actor.get("api_key_id")
+    })
+    # actor.type is one of user_actor, api_actor, admin_api_key_actor,
+    # unauthenticated_user_actor, anthropic_actor, system_actor,
+    # scim_directory_sync_actor.
+    for src_key, dest_key in (
+        ("api_key_id", "actor_api_key_id"),
+        ("admin_api_key_id", "actor_admin_api_key_id"),
+        ("unauthenticated_email_address", "actor_unauthenticated_email"),
+        ("service", "actor_service"),
+        ("directory_id", "actor_directory_id"),
+        ("idp_connection_type", "actor_idp_connection_type"),
+        ("workos_event_id", "actor_workos_event_id"),
+    ):
+        if actor.get(src_key):
+            normalized[dest_key] = actor.get(src_key)
+    entity_info = activity.get("entity_info") or activity.get("entityInfo")
+    entity_field = None
+    if not entity_info:
+        for field, entity_type in ENTITY_ID_FIELDS:
+            if activity.get(field):
+                entity_field = field
+                entity_info = {"type": entity_type, "id": activity[field]}
+                break
     event_info = activity.get("event_info") or activity.get("eventInfo")
+    if not event_info:
+        # The feed returns type-specific fields at the top level; group them
+        # so they line up with the export's event_info column. The entity ID
+        # lives in entity_info, as in the export.
+        event_info = {
+            k: v
+            for k, v in activity.items()
+            if k not in ACTIVITY_ENVELOPE_KEYS and k != entity_field and v is not None
+        }
     if event_info:
         normalized["event_info"] = event_info
-    entity_info = activity.get("entity_info") or activity.get("entityInfo")
     if entity_info:
         normalized["entity_info"] = entity_info
         entity_email = (
@@ -203,3 +248,18 @@ def _money_to_usd(raw: Any) -> float | None:
     except (TypeError, ValueError):
         return None
     return round(value / 100.0, 6)
+
+
+def select_new_activities(
+    activities: list[dict[str, Any]],
+    seen_ids: dict[str, str],
+) -> list[dict[str, Any]]:
+    """Return unseen activities sorted oldest-first.
+
+    The activity feed is served newest-first and ``after_id`` pages toward
+    *older* records, so the collector re-queries by ``created_at`` and
+    de-duplicates here instead of relying on cursor direction.
+    """
+    fresh = [a for a in activities if a.get("id") and a["id"] not in seen_ids]
+    fresh.sort(key=lambda a: (a.get("created_at") or "", a.get("id") or ""))
+    return fresh
