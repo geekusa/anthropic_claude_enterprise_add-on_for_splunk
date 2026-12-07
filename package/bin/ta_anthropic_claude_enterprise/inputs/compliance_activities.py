@@ -24,7 +24,7 @@ from ta_anthropic_claude_enterprise.input_utils import (
     write_json_event,
 )
 
-OVERLAP_MINUTES = 5
+OVERLAP_MINUTES = 30
 
 
 def validate_input(definition: smi.ValidationDefinition) -> None:

@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Fixed
 - Compliance input helpers (`compliance_activities`, `compliance_directory`, `compliance_content`) imported the analytics collector, so every input ran analytics only. Each now imports its own module.
-- Compliance Activity Feed collector relied on `after_id`/`order=asc`, but the API returns newest-first and `after_id` pages toward older records, so new events could be missed. It now checkpoints on `created_at` with a 5-minute overlap and de-duplicates by activity ID.
+- Compliance Activity Feed collector relied on `after_id`/`order=asc`, but the API returns newest-first and `after_id` pages toward older records, so new events could be missed. It now checkpoints on `created_at` with a 30-minute overlap (ingest lag was observed up to ~18 minutes) and de-duplicates by activity ID.
 
 ### Added
 - `export_event` field mapping feed activity types to the console audit-log export event names (e.g. `claude_chat_created` -> `conversation_created`), and an `is_read_event` flag.
