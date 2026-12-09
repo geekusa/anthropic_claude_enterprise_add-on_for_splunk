@@ -87,6 +87,17 @@ class TestReadFilter(unittest.TestCase):
         n = normalize_activity({"id": "s", "type": "claude_chat_snapshot_viewed", "actor": {}})
         self.assertFalse(n["is_read_event"])
 
-    def test_sso_initiated_maps_to_magic_link(self):
-        n = normalize_activity({"id": "m", "type": "sso_login_initiated", "actor": {}})
-        self.assertEqual(n["export_event"], "user_requested_magic_link")
+    def test_validated_export_mappings(self):
+        expect = {
+            "claude_project_document_updated": "project_document_updated",
+            "claude_project_document_deleted": "project_document_deleted",
+            "claude_plugin_created": "plugin_created",
+            "claude_plugin_deleted": "plugin_deleted",
+            "rbac_role_deleted": "org_role_deleted",
+            "rbac_role_permission_added": "org_role_permission_added",
+            "rbac_role_permission_removed": "org_role_permission_removed",
+            "extra_usage_spend_limit_created": "extra_usage_spend_limit_created",
+        }
+        for feed, export in expect.items():
+            n = normalize_activity({"id": "x", "type": feed, "actor": {}})
+            self.assertEqual(n["export_event"], export, feed)

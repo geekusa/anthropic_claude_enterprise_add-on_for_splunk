@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - Compliance Activity Feed collector relied on `after_id`/`order=asc`, but the API returns newest-first and `after_id` pages toward older records, so new events could be missed. It now checkpoints on `created_at` with a 30-minute overlap (ingest lag was observed up to ~18 minutes) and de-duplicates by activity ID.
 
 ### Added
+- `export_event` mappings for project document update/delete, plugin create/delete, `rbac_role_*` and `extra_usage_spend_limit_*` events, validated against the 2026-12-09 audit export.
+- Documentation of which audit-export data the add-on cannot collect (see "Comparison with the console audit log export").
 - `export_event` field mapping feed activity types to the console audit-log export event names (e.g. `claude_chat_created` -> `conversation_created`), and an `is_read_event` flag.
 - `claude_chat_snapshot_viewed` is excluded from the read-only filter (the export logs it as `role_assignment_granted`); `export_event` mapping corrected/extended from a real audit-export comparison.
 - Compliance Activity input options "Exclude read-only events" and "Exclude activity types" to drop `*_viewed`/`*_listed`/`*_accessed` noise (including the add-on's own `compliance_api_accessed`).

@@ -39,6 +39,41 @@ cluster safe) and Splunk's encrypted credential store for API keys.
 | `anthropic:analytics:spend_limit` | Effective spend-limit snapshots |
 | `anthropic:analytics:spend_limit_request` | Spend-limit increase requests |
 
+### Comparison with the console audit log export
+
+The Compliance Activity Feed is the add-on's source for audit data. It covers
+every event type found in the console's **Export audit logs** CSV in
+side-by-side comparisons (Dec 2026), but the two are not identical.
+
+**`export_event` field.** The export uses legacy event names
+(`conversation_created`); the feed uses different names (`claude_chat_created`).
+The add-on keeps the feed name in `event_type` and adds `export_event`
+with the matching export name for the types it knows (see
+`AUDIT_EXPORT_EVENT_MAP` in `constants.py`). It is set when the event is
+indexed, so events indexed before a mapping was added have no `export_event`.
+Types with no known export equivalent have no `export_event`. Matching was
+validated by comparing counts per event type and hour, not by record ID.
+
+**What the add-on cannot collect from the export**
+
+| Export data | Status |
+|---|---|
+| `device_id`, `client_platform` columns | Not returned by the Compliance API |
+| Actor display name | Only the actor's ID/email is in the feed. Join `actor_user_id` to `anthropic:compliance:user` for names |
+| `filename` on uploads and project documents | Not in the feed. Use the Compliance Content Export input (`claude_file_id`) for file metadata |
+| Plugin, skill, chat and project names on most events | Not in the feed; only IDs |
+| Exact timestamps | Feed timestamps are typically 0.1-3 s later than the export's for the same action |
+| `project_renamed`, `success_specialist_insight_dismissed` | Seen in the export but not published by the feed |
+| Events older than 180 days or before the API was enabled | The feed has no backfill before enablement |
+| `role_assignment_granted` for chat snapshots | The export logs these as role grants; the feed records `claude_chat_snapshot_viewed` |
+
+**Differences in the other direction.** The feed has more events than the
+export: view/list/access events (`claude_file_viewed`, `compliance_api_accessed`,
+...), API-key actors, and additional role/settings changes. Use the
+*Exclude read-only events* input option to drop the `*_viewed`, `*_listed` and
+`*_accessed` noise. `event_info` and `entity_info` are synthesized from the
+feed's type-specific fields, so their key names can differ from the export's.
+
 ### API Endpoints
 
 Data sources polled from `https://api.anthropic.com`:

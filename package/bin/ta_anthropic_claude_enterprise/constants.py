@@ -99,6 +99,17 @@ AUDIT_EXPORT_EVENT_MAP = {
     # An SSO org's "magic link requested" export row is sso_login_initiated here.
     "sso_login_initiated": "user_requested_magic_link",
     "user_logged_out": "user_signed_out",
+    # Validated against the 2026-12-09 export (counts matched the feed).
+    "claude_project_document_updated": "project_document_updated",
+    "claude_project_document_deleted": "project_document_deleted",
+    "claude_plugin_created": "plugin_created",
+    "claude_plugin_deleted": "plugin_deleted",
+    "rbac_role_deleted": "org_role_deleted",
+    "rbac_role_permission_added": "org_role_permission_added",
+    "rbac_role_permission_removed": "org_role_permission_removed",
+    # Same name in both places, listed so export_event is always populated.
+    "extra_usage_spend_limit_created": "extra_usage_spend_limit_created",
+    "extra_usage_spend_limit_updated": "extra_usage_spend_limit_updated",
 }
 
 # The feed also records read-only access (viewed/listed/accessed), including
