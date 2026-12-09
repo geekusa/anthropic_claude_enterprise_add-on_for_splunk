@@ -829,7 +829,7 @@
     "meta": {
         "name": "TA-anthropic_claude_enterprise",
         "restRoot": "TA-anthropic_claude_enterprise",
-        "version": "1.0.1",
+        "version": "1.0.2",
         "displayName": "Anthropic Claude Enterprise Add-on for Splunk",
         "schemaVersion": "0.0.10",
         "navColor": "#CC785C",
