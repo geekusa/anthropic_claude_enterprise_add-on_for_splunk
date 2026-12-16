@@ -10,7 +10,7 @@ cluster safe) and Splunk's encrypted credential store for API keys.
 
 ## Features
 
-- Data collection from an Anthropic Claude Enterprise organization through 14 [sourcetypes](#sourcetypes) and 4 [inputs](#usage), *Compliance Activity Feed*, *Compliance Directory Sync*, *Analytics Reports* and *Compliance Content Export*.
+- Data collection from an Anthropic Claude Enterprise organization through 19 [sourcetypes](#sourcetypes) and 5 [inputs](#usage), *Compliance Activity Feed*, *Compliance Directory Sync*, *Organization Configuration Snapshot*, *Analytics Reports* and *Compliance Content Export*.
 
 - **CIM normalization** — the activity feed maps to the **Authentication** and
   **Change** data models (`user`, `src`, `action`, `object`, `change_type`,
@@ -28,6 +28,11 @@ cluster safe) and Splunk's encrypted credential store for API keys.
 | `anthropic:compliance:user` | Directory user snapshots |
 | `anthropic:compliance:organization` | Directory organization snapshots |
 | `anthropic:compliance:group` | Directory group/workspace snapshots |
+| `anthropic:compliance:role` | RBAC role snapshots with their permissions embedded (`permissions{}`) |
+| `anthropic:compliance:org_settings` | Effective organization settings snapshot (`settings_map.<name>`) and compliance API keys |
+| `anthropic:admin:api_key` | Admin API key inventory (status, scope, creator; never the secret) |
+| `anthropic:admin:invite` | Organization invites (pending/accepted/expired) |
+| `anthropic:admin:workspace_member` | Workspace membership |
 | `anthropic:compliance:chat_content` | On-demand chat content export |
 | `anthropic:compliance:file_metadata` | On-demand file metadata export |
 | `anthropic:analytics:summary` | Daily adoption summaries |
@@ -60,7 +65,7 @@ validated by comparing counts per event type and hour, not by record ID.
 |---|---|
 | `device_id`, `client_platform` columns | Not returned by the Compliance API |
 | Actor display name | Only the actor's ID/email is in the feed. Join `actor_user_id` to `anthropic:compliance:user` for names |
-| `filename` on uploads and project documents | Not in the feed. Use the Compliance Content Export input (`claude_file_id`) for file metadata |
+| `filename` and `title` on uploads, documents and artifacts | Anthropic returns these as null/omitted in the feed since 2026-09-24. Use the Compliance Content Export input (`claude_file_id`) for file metadata |
 | Plugin, skill, chat and project names on most events | Not in the feed; only IDs |
 | Exact timestamps | Feed timestamps are typically 0.1-3 s later than the export's for the same action |
 | `project_renamed`, `success_specialist_insight_dismissed` | Seen in the export but not published by the feed |
@@ -82,7 +87,8 @@ Data sources polled from `https://api.anthropic.com`:
 |---|---|
 | Compliance API | Activity (audit) feed, directory (users, organizations, groups), on-demand chat/file content export |
 | Enterprise Analytics API | Adoption summaries, token usage report, cost report, per-user usage/cost, per-user activity metrics |
-| Admin API | Effective spend limits, pending spend-limit increase requests; directory fallback (users, organization, workspaces) |
+| Compliance API (org data) | RBAC roles and permissions, effective organization settings |
+| Admin API | API keys, invites, workspace members, effective spend limits, pending spend-limit increase requests; directory fallback (users, organization, workspaces) |
 
 ## Getting Started
 ### Requirements
@@ -148,10 +154,34 @@ Splunk Admins are requested to:
    |---|---|---|
    | Compliance Activity Feed | The audit trail: chats, files, artifacts, invites, admin changes, access failures | 300–3600 s |
    | Compliance Directory Sync | Users, organization, groups snapshots. Tries the Compliance directory API, then falls back to the Admin API (`read:members`) automatically | 43200–86400 s |
+   | Organization Configuration Snapshot | Point-in-time configuration the feed only records as changes: RBAC roles + permissions, effective org settings, Admin API key/invite/workspace-member inventory. Each part has a checkbox; unavailable endpoints are skipped with a warning in the add-on log | 86400 s |
    | Analytics Reports | Adoption summaries, usage/cost by product & model, per-user usage/cost/activity, spend limits | 86400 s |
    | Compliance Content Export | On-demand chat/file content for eDiscovery-style workflows (see [Privacy](#privacy--data-handling) below) | on demand |
 
    Set the **Index** on each input to your dedicated index.
+
+### Organization Configuration Snapshot notes
+
+- **Keys.** Roles and settings need a *Compliance Access Key*
+  (`sk-ant-api01-...`) with `read:compliance_org_data`; Console Admin keys
+  get 403 there. API keys, invites and workspace members need an *Admin* key
+  (`sk-ant-admin01-...` or the Enterprise Admin key from claude.ai); put it in
+  the account's Analytics key slot, or the Compliance slot if it works for
+  both. The add-on tries both slots for Admin API calls.
+- **Org settings.** Anthropic's docs say only linked child organizations are
+  valid targets (404 otherwise), but a single-organization tenant was
+  confirmed to return its own settings. If your org returns 404 the part is
+  skipped with a warning.
+- **API keys and workspace members need the `api:admin` scope.** A key without
+  it logs `Missing required scope: api:admin` and that part is skipped;
+  invites worked with the same keys. Anthropic documents only members,
+  invites and org info for Claude Enterprise Admin keys, so API keys and
+  workspaces may be unavailable on Enterprise organizations regardless.
+- Snapshot inputs (this one and *Compliance Directory Sync*) only index a
+  record when it is new or changed, plus a full refresh every 24 hours, so
+  unchanged users/groups/roles are not re-indexed on every run. Use
+  `| stats latest(_time) ... by id` or `dedup id` for current state. Deletions
+  are not indexed; a record that stops appearing in the 24-hour refresh is gone.
 
 ## Troubleshooting
 

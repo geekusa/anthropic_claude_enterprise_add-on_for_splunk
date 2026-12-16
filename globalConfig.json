@@ -347,6 +347,104 @@
                     ]
                 },
                 {
+                    "name": "compliance_org_config",
+                    "inputHelperModule": "compliance_org_config_helper",
+                    "title": "Organization Configuration Snapshot",
+                    "entity": [
+                        {
+                            "type": "text",
+                            "label": "Name",
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Input Name must begin with a letter and consist exclusively of alphanumeric characters and underscores.",
+                                    "pattern": "^[a-zA-Z]\\w*$"
+                                },
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length of input name should be between 1 and 100",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                }
+                            ],
+                            "field": "name",
+                            "help": "A unique name for the data input.",
+                            "required": true
+                        },
+                        {
+                            "type": "text",
+                            "field": "interval",
+                            "label": "Interval",
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Interval must be either a non-negative number, CRON interval or -1.",
+                                    "pattern": "^((?:-1|\\d+(?:\\.\\d+)?)|(([\\*\\d{1,2}\\,\\-\\/]+\\s){4}[\\*\\d{1,2}\\,\\-\\/]+))$"
+                                },
+                                {
+                                    "type": "number",
+                                    "range": [
+                                        3600,
+                                        86400
+                                    ],
+                                    "errorMsg": "Interval must be between 3600 and 86400"
+                                }
+                            ],
+                            "required": true,
+                            "defaultValue": "86400",
+                            "help": "Time interval of the data input, in seconds. Daily is usually enough for configuration snapshots."
+                        },
+                        {
+                            "type": "singleSelect",
+                            "field": "index",
+                            "label": "Index",
+                            "defaultValue": "default",
+                            "help": "Index where the data will be ingested.",
+                            "options": {
+                                "endpointUrl": "data/indexes?search=isInternal=0+disabled=0",
+                                "denyList": "^_.*$",
+                                "createSearchChoice": true
+                            },
+                            "validators": [
+                                {
+                                    "type": "index_name"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "singleSelect",
+                            "label": "Account",
+                            "options": {
+                                "referenceName": "account"
+                            },
+                            "field": "account",
+                            "help": "Account to use for this input.",
+                            "required": true
+                        },
+                        {
+                            "type": "checkbox",
+                            "label": "Collect roles and permissions",
+                            "field": "collect_roles",
+                            "defaultValue": true,
+                            "help": "RBAC roles and their permissions (Compliance API, needs read:compliance_org_data)."
+                        },
+                        {
+                            "type": "checkbox",
+                            "label": "Collect effective org settings",
+                            "field": "collect_org_settings",
+                            "defaultValue": true,
+                            "help": "Effective organization settings and compliance API keys (Compliance API, read:compliance_org_data). If your organization returns 404 this part is skipped with a warning."
+                        },
+                        {
+                            "type": "checkbox",
+                            "label": "Collect Admin API inventory",
+                            "field": "collect_admin_inventory",
+                            "defaultValue": true,
+                            "help": "API keys, invites and workspace members (Admin API key; API keys and workspaces need the api:admin scope). Parts that return 403/404 are skipped with a warning."
+                        }
+                    ]
+                },
+                {
                     "name": "compliance_content",
                     "inputHelperModule": "compliance_content_helper",
                     "title": "Compliance Content (On-Demand)",
@@ -829,7 +927,7 @@
     "meta": {
         "name": "TA-anthropic_claude_enterprise",
         "restRoot": "TA-anthropic_claude_enterprise",
-        "version": "1.0.2",
+        "version": "1.0.3",
         "displayName": "Anthropic Claude Enterprise Add-on for Splunk",
         "schemaVersion": "0.0.10",
         "navColor": "#CC785C",

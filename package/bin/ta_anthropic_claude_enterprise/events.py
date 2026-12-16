@@ -132,6 +132,38 @@ def wrap_directory_record(
     return payload
 
 
+def build_role_record(
+    role: dict[str, Any], permissions: list[dict[str, Any]], org_uuid: str
+) -> dict[str, Any]:
+    """One snapshot event per role, with its permissions embedded."""
+    record = dict(role)
+    record["organization_uuid"] = org_uuid
+    record["permissions"] = permissions
+    record["permission_count"] = len(permissions)
+    return wrap_directory_record(record, "role")
+
+
+def build_org_settings_record(settings: dict[str, Any], org_uuid: str) -> dict[str, Any]:
+    """One snapshot event per organization.
+
+    ``settings`` stays as the raw name/type/value list; ``settings_map`` is
+    the same data keyed by setting name so SPL can use ``settings_map.<name>``.
+    """
+    record = dict(settings)
+    record.setdefault("organization_id", org_uuid)
+    rows = record.get("settings")
+    if isinstance(rows, list):
+        record["settings_map"] = {
+            row["name"]: row.get("value")
+            for row in rows
+            if isinstance(row, dict) and row.get("name")
+        }
+    keys = record.get("api_keys")
+    if isinstance(keys, list):
+        record["api_key_count"] = len(keys)
+    return wrap_directory_record(record, "org_settings")
+
+
 def wrap_analytics_record(
     record: dict[str, Any],
     report_type: str,

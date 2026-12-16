@@ -17,6 +17,7 @@ from ta_anthropic_claude_enterprise.constants import (
     ADDON_VERSION,
     ANTHROPIC_VERSION,
     API_BASE_URL,
+    COMPLIANCE_ORG_DATA_VERSION,
 )
 
 logger = logging.getLogger(f"{ADDON_NAME.lower()}_api_client")
@@ -73,6 +74,7 @@ class AnthropicClient:
         params: dict[str, Any] | None = None,
         api_key: str | None = None,
         use_bearer: bool = False,
+        anthropic_version: str | None = None,
     ) -> dict[str, Any]:
         if not api_key:
             raise AnthropicAPIError(401, "API key is required for this request")
@@ -85,7 +87,7 @@ class AnthropicClient:
 
         url = f"{API_BASE_URL}{path}{query}"
         headers = {
-            "anthropic-version": ANTHROPIC_VERSION,
+            "anthropic-version": anthropic_version or ANTHROPIC_VERSION,
             "Accept": "application/json",
             "User-Agent": f"{ADDON_NAME}/{ADDON_VERSION}",
         }
@@ -181,11 +183,35 @@ class AnthropicClient:
             return False, str(exc)
 
     def compliance_get(
-        self, path: str, params: dict[str, Any] | None = None
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+        anthropic_version: str | None = None,
     ) -> dict[str, Any]:
         return self._request(
-            "GET", path, params=params, api_key=self.compliance_api_key
+            "GET",
+            path,
+            params=params,
+            api_key=self.compliance_api_key,
+            anthropic_version=anthropic_version,
         )
+
+    def compliance_get_versioned(
+        self, path: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """GET a Compliance org-data endpoint with its documented API version.
+
+        Falls back to the default version once if the API rejects the
+        versioned request with a 400 that mentions the version header.
+        """
+        try:
+            return self.compliance_get(
+                path, params, anthropic_version=COMPLIANCE_ORG_DATA_VERSION
+            )
+        except AnthropicAPIError as exc:
+            if exc.status_code == 400 and "version" in str(exc).lower():
+                return self.compliance_get(path, params)
+            raise
 
     def analytics_get(
         self, path: str, params: dict[str, Any] | None = None
@@ -235,14 +261,21 @@ class AnthropicClient:
         params: dict[str, Any] | None = None,
         data_key: str = "data",
         max_items: int | None = None,
+        versioned: bool = False,
     ) -> Iterator[dict[str, Any]]:
-        """Cursor pagination using after_id / has_more."""
+        """Page through a Compliance endpoint.
+
+        Activity-style endpoints return ``has_more``/``last_id`` (cursor sent
+        back as ``after_id``); org-data endpoints return ``has_more`` /
+        ``next_page`` (token sent back as ``page``). Both are followed.
+        """
         query = dict(params or {})
         query.setdefault("limit", min(MAX_PAGE_SIZE, max_items or MAX_PAGE_SIZE))
+        getter = self.compliance_get_versioned if versioned else self.compliance_get
         collected = 0
 
         while True:
-            response = self.compliance_get(path, query)
+            response = getter(path, query)
             items = response.get(data_key, [])
             if not isinstance(items, list):
                 break
@@ -256,6 +289,10 @@ class AnthropicClient:
             if not response.get("has_more"):
                 break
 
+            next_page = response.get("next_page")
+            if next_page:
+                query["page"] = next_page
+                continue
             last_id = response.get("last_id")
             if not last_id and items:
                 last_id = items[-1].get("id")
@@ -313,7 +350,12 @@ class AnthropicClient:
         params: dict[str, Any] | None = None,
         data_key: str = "data",
     ) -> Iterator[dict[str, Any]]:
-        """Page through Admin API endpoints using next_page cursor."""
+        """Page through Admin API endpoints.
+
+        Follows ``next_page`` (sent back as ``page``) when present, otherwise
+        the ``has_more``/``last_id`` cursor (sent back as ``after_id``) that
+        the Admin API list endpoints use.
+        """
         query = dict(params or {})
         while True:
             response = self.admin_get(path, query)
@@ -322,6 +364,11 @@ class AnthropicClient:
                 yield from items
 
             next_page = response.get("next_page")
-            if not next_page:
-                break
-            query["page"] = next_page
+            if next_page:
+                query["page"] = next_page
+                continue
+            last_id = response.get("last_id")
+            if response.get("has_more") and last_id:
+                query["after_id"] = last_id
+                continue
+            break

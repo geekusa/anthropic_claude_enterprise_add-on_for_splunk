@@ -8,6 +8,9 @@ from typing import Any
 from ta_anthropic_claude_enterprise.api.client import AnthropicClient
 
 
+ORG_DATA_PAGE_SIZE = 500
+
+
 class ComplianceAPI:
     """Wrapper for Anthropic Compliance API endpoints."""
 
@@ -49,8 +52,27 @@ class ComplianceAPI:
     def list_organizations(self) -> Iterator[dict[str, Any]]:
         return self._client.paginate_compliance("/v1/compliance/organizations")
 
-    def list_roles(self) -> Iterator[dict[str, Any]]:
-        return self._client.paginate_compliance("/v1/compliance/roles")
+    def list_roles(self, org_uuid: str) -> Iterator[dict[str, Any]]:
+        return self._client.paginate_compliance(
+            f"/v1/compliance/organizations/{org_uuid}/roles",
+            params={"limit": ORG_DATA_PAGE_SIZE},
+            versioned=True,
+        )
+
+    def list_role_permissions(
+        self, org_uuid: str, role_id: str
+    ) -> Iterator[dict[str, Any]]:
+        return self._client.paginate_compliance(
+            f"/v1/compliance/organizations/{org_uuid}/roles/{role_id}/permissions",
+            params={"limit": ORG_DATA_PAGE_SIZE},
+            versioned=True,
+        )
+
+    def get_org_settings(self, org_uuid: str) -> dict[str, Any]:
+        """Effective settings for a linked child organization (not paginated)."""
+        return self._client.compliance_get_versioned(
+            f"/v1/compliance/organizations/{org_uuid}/settings"
+        )
 
     def list_groups(self) -> Iterator[dict[str, Any]]:
         return self._client.paginate_compliance("/v1/compliance/groups")

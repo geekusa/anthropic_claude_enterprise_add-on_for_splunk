@@ -18,6 +18,7 @@ from ta_anthropic_claude_enterprise.constants import (
     SOURCETYPE_COMPLIANCE_USER,
 )
 from ta_anthropic_claude_enterprise.events import wrap_directory_record
+from ta_anthropic_claude_enterprise.snapshot import ChangeFilter
 from ta_anthropic_claude_enterprise.input_utils import (
     configure_logger,
     logger_for_input,
@@ -98,10 +99,16 @@ def _collect_directory(
         ),
     )
 
+    checkpoints = CheckpointStore(session_key)
+    changes = ChangeFilter(checkpoints.get(input_key))
+    failed: list[str] = []
+
     for resource_name, sourcetype, iterator in sync_handlers:
         try:
             for record in iterator():
                 payload = wrap_directory_record(record, resource_name.rstrip("s"))
+                if not changes.should_emit(sourcetype, payload):
+                    continue
                 write_json_event(
                     event_writer=event_writer,
                     payload=payload,
@@ -111,6 +118,7 @@ def _collect_directory(
                 )
                 counts[sourcetype] += 1
         except AnthropicAPIError as exc:
+            failed.append(sourcetype)
             logger.warning(
                 "Skipping %s sync: neither the Compliance directory API nor the "
                 "Admin API is reachable with the configured keys (%s)",
@@ -118,7 +126,9 @@ def _collect_directory(
                 exc,
             )
 
-    CheckpointStore(session_key).set(input_key, {"last_sync_epoch": int(time.time())})
+    state = changes.state(carry_sourcetypes=tuple(failed))
+    state["last_sync_epoch"] = int(time.time())
+    checkpoints.set(input_key, state)
     return counts
 
 
